@@ -25,13 +25,20 @@ class ContaoUmamiListener
         global $objPage;
         $objRootPage = PageModel::findByPk($objPage->rootId);
 
-        // check if null, to prevent that the bar is loaded, even if the checkbox 'activate clickskeks' is not checked
-        if (null === $objRootPage || null === $objRootPage->umami_id || null === $objRootPage->umami_url) {
+        if (null === $objRootPage) {
             return $buffer;
         }
 
-        if (!str_starts_with($objRootPage->umami_url, 'http')) {
-            $objRootPage->umami_url = 'https://' . $objRootPage->umami_url;
+        $umamiId = trim((string) $objRootPage->umami_id);
+        $umamiUrl = rtrim(trim((string) $objRootPage->umami_url), '/');
+
+        // Only inject the script if both the website ID and the URL are set
+        if ('' === $umamiId || '' === $umamiUrl) {
+            return $buffer;
+        }
+
+        if (!str_starts_with($umamiUrl, 'http')) {
+            $umamiUrl = 'https://' . $umamiUrl;
         }
 
         $responseContext = $this->responseContextAccessor->getResponseContext();
@@ -40,13 +47,14 @@ class ContaoUmamiListener
             /** @var CspHandler $csp */
             $cspHandler = $responseContext->get(CspHandler::class);
 
-            $cspHandler->addSource('script-src', $objRootPage->umami_url);
+            $cspHandler->addSource('script-src', $umamiUrl);
+            $cspHandler->addSource('connect-src', $umamiUrl);
         }
 
         $html = sprintf(
             '<script defer src="%s/script.js" data-website-id="%s"></script>',
-            $objRootPage->umami_url,
-            $objRootPage->umami_id
+            htmlspecialchars($umamiUrl, ENT_QUOTES),
+            htmlspecialchars($umamiId, ENT_QUOTES)
         );
 
         return preg_replace('/(<head>)/s', "$1\n$html", $buffer);
